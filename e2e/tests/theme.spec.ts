@@ -5,6 +5,124 @@ test.describe('wrd-sphinx-theme e2e tests', () => {
     await page.goto('/');
   });
 
+  test('desktop sidebar stays beside the article and offers settings', async ({ page }) => {
+    await page.goto('/usage.html');
+
+    const sidebar = page.locator('#sidebar-wrapper');
+    const content = page.locator('#content-wrapper');
+    const layout = await page.evaluate(() => ({
+      sidebar: document.querySelector('#sidebar-wrapper')!.getBoundingClientRect().toJSON(),
+      content: document.querySelector('#content-wrapper')!.getBoundingClientRect().toJSON(),
+      viewportWidth: document.documentElement.clientWidth,
+    }));
+
+    expect(layout.sidebar.right).toBeLessThanOrEqual(layout.content.left + 1);
+    expect(layout.content.right).toBeLessThanOrEqual(layout.viewportWidth + 2);
+    expect(layout.sidebar.width).toBeLessThan(layout.viewportWidth / 2);
+    await expect(sidebar).toBeVisible();
+
+    await page.locator('#navbar-top .theme-settings-menu summary').click();
+    await expect(page.getByRole('button', { name: 'Hide left sidebar' })).toBeVisible();
+  });
+
+  test('Darker mode applies the OLED body class and removes it for another mode', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/usage.html');
+    await page.locator('#navbar-top .theme-settings-menu summary').click();
+
+    const themeSelector = page.getByLabel('Theme');
+    await expect(themeSelector).toHaveValue('system');
+    await themeSelector.selectOption('darker');
+
+    const body = page.locator('body');
+    await expect(body).toHaveClass(/theme-oled/);
+    await expect(body).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+
+    await page.reload();
+    await expect(body).toHaveClass(/theme-oled/);
+    await page.locator('#navbar-top .theme-settings-menu summary').click();
+    await expect(themeSelector).toHaveValue('darker');
+
+    await themeSelector.selectOption('dark');
+    await expect(body).not.toHaveClass(/theme-oled/);
+  });
+
+  test('sidebar resizing, toggling, and size persist across reloads', async ({ page }) => {
+    await page.goto('/usage.html');
+
+    const sidebar = page.locator('#sidebar-wrapper');
+    const handle = page.getByRole('button', { name: 'Toggle left sidebar' });
+    const initialWidth = await sidebar.evaluate(element => element.getBoundingClientRect().width);
+    const handleBox = await handle.boundingBox();
+    if (!handleBox) throw new Error('Sidebar resize handle is not visible');
+
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + 24);
+    await page.mouse.down();
+    await page.mouse.move(handleBox.x + handleBox.width / 2 + 64, handleBox.y + 24, { steps: 4 });
+    await page.mouse.up();
+
+    await expect.poll(() => sidebar.evaluate(element => element.getBoundingClientRect().width))
+      .toBeGreaterThan(initialWidth + 40);
+    const resizedWidth = await sidebar.evaluate(element => element.getBoundingClientRect().width);
+
+    await handle.click();
+    await expect(handle).toHaveAttribute('aria-expanded', 'false');
+    await handle.click();
+    await expect(handle).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(() => sidebar.evaluate(element => element.getBoundingClientRect().width))
+      .toBeGreaterThan(resizedWidth - 2);
+
+    await page.locator('#navbar-top .theme-settings-menu summary').click();
+    await page.getByRole('button', { name: 'Hide left sidebar' }).click();
+    await expect(handle).toHaveAttribute('aria-expanded', 'false');
+    await page.getByRole('button', { name: 'Show left sidebar' }).click();
+    await expect.poll(() => sidebar.evaluate(element => element.getBoundingClientRect().width))
+      .toBeGreaterThan(resizedWidth - 2);
+
+    await page.reload();
+    await expect.poll(() => sidebar.evaluate(element => element.getBoundingClientRect().width))
+      .toBeGreaterThan(resizedWidth - 2);
+
+    await page.evaluate(() => {
+      const content = document.getElementById('content-wrapper')!;
+      const rightSidebar = document.createElement('div');
+      rightSidebar.id = 'sidebar-right';
+      rightSidebar.setAttribute('data-theme-sidebar', 'right');
+      rightSidebar.style.width = '220px';
+      rightSidebar.innerHTML = '<div class="sidebar"><h3>Page Notes</h3></div>';
+      content.parentElement!.appendChild(rightSidebar);
+      (window as any).initSidebarControls();
+    });
+
+    await page.locator('#navbar-top .theme-settings-menu summary').click();
+    await expect(page.getByRole('button', { name: 'Hide right sidebar' })).toBeVisible();
+    const rightHandle = page.getByRole('button', { name: 'Toggle right sidebar' });
+    await rightHandle.click();
+    await expect(rightHandle).toHaveAttribute('aria-expanded', 'false');
+    await rightHandle.click();
+    await expect(rightHandle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('mobile settings reveal a full-width table of contents without horizontal overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/usage.html');
+    await page.locator('#navbar-top button.navbar-toggle').click();
+    await page.locator('#navbar-top .theme-settings-menu summary').click();
+    await page.getByRole('button', { name: 'Show left sidebar' }).click();
+
+    const layout = await page.evaluate(() => ({
+      sidebar: document.querySelector('#sidebar-wrapper')!.getBoundingClientRect().toJSON(),
+      content: document.querySelector('#content-wrapper')!.getBoundingClientRect().toJSON(),
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: document.documentElement.clientWidth,
+    }));
+
+    expect(layout.sidebar.width).toBeGreaterThan(300);
+    expect(layout.sidebar.width).toBeLessThanOrEqual(layout.viewportWidth + 1);
+    expect(layout.content.top).toBeGreaterThanOrEqual(layout.sidebar.bottom);
+    expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth + 1);
+  });
+
   test('loads jQuery before Bootstrap and provides affix without console errors', async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', error => pageErrors.push(error.message));

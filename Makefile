@@ -105,6 +105,7 @@ localjs:
 	cat $(STATIC)/js/sidenav-scrollto.js >> $(LOCALJS)
 	cat $(STATIC)/js/linkstyles.js >> $(LOCALJS)
 	cat $(STATIC)/js/newtab.js >> $(LOCALJS)
+	cat $(STATIC)/js/sidebar-controls.js >> $(LOCALJS)
 
 LOCALCSS=$(STATIC)/css/local.css
 localcss:
