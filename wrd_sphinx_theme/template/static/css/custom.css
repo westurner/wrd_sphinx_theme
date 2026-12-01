@@ -450,11 +450,15 @@ div.highlight pre
 }
 
 
+.label {
+    color: #333;
+}
 
 
 /* custom.css dark mode theme */
 
 @media (prefers-color-scheme: dark) {
+
     html #sidebar-wrapper {
         background: #1b2026;
         border-color: #343d46;
@@ -607,6 +611,12 @@ div.highlight pre
         background: #1e242b;
         border-color: #343d46;
     }
+
+
+    html .label {
+        color: #aaa;
+    }
+
 
     html span.pre {
         /* color: #91caff; */
