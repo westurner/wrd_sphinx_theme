@@ -235,8 +235,9 @@ table.docutils caption {
 }
 
 a.external {
-    border-bottom: 1px dotted #c0c0c0;
+    text-decoration: 1px dotted;
 }
+
 
 figure a.external {
     display: contents;
@@ -386,6 +387,16 @@ div.citation span.label {
 }
 
 
+pre.mermaid {
+    word-break: break-word;
+}
+
+.mermaid foreignObject div,
+.mermaid foreignObject p {
+    white-space: normal !important;
+    word-wrap: break-word;
+}
+
 
 @media print {
     .affix,
@@ -452,6 +463,16 @@ div.highlight pre
 
 .label {
     color: #333;
+}
+
+
+
+table.responsive {
+    border: inherit;
+}
+
+.table-outline__caption {
+    font-size: 1.5em;
 }
 
 
@@ -583,7 +604,7 @@ div.highlight pre
         color: #8ed3dc;
     }
 
-    html div.body a:visited {
+    html:not([data-show-visited-links="false"]) div.body a:visited {
         /* color: #c2a4e */
         color: rgb(170, 110, 226);
     }
@@ -707,8 +728,8 @@ div.highlight pre
     }
 
     html .theme-settings-panel {
-        background: #20262d;
-        border-color: #46515b;
+        /*background: #20262d;*/
+        /*border-color: #46515b;*/
         box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
     }
 
@@ -789,7 +810,7 @@ div.highlight pre
     }
 
 
-    html a:visited {
+    html:not([data-show-visited-links="false"]) a:visited {
     /* color: rgb(85, 26, 139) !important; */
     color: rgb(112, 75, 146) !important;
     }
@@ -894,6 +915,7 @@ div.highlight pre
     }
 }
 
-
-
+html[data-show-visited-links="false"] body a:visited {
+    color: rgb(117, 165, 159) !important;
+}
 

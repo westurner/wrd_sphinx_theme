@@ -7,6 +7,12 @@ To use WRD Sphinx Theme in a Sphinx project, set ``html_theme`` in
 
     html_theme = ['wrd_sphinx_theme']
 
+When Show visited links is disabled in Settings, visited links use the default
+link color, ``rgb(117, 165, 159)``, in every color theme.
+
+Mermaid charts use ``word-break: break-word`` and allow their HTML labels to wrap
+long words and links. Ordinary code blocks retain their existing wrapping.
+
 Example
 =========
 
@@ -51,6 +57,22 @@ Paragraph of text 3.
 * Another item
 
 Paragraph of text 4.
+
+
+Settings
+========
+
+The navigation bar and left sidebar each offer a Settings menu. Both menus
+control sidebar visibility, the color theme, and the same saved link preferences:
+Open links in a new tab, Show visited links, and Shorten links. Changes in either
+menu update the other and persist across page loads. Both Settings headings have
+a twistie showing whether the menu is expanded or collapsed. Disabling Shorten
+links restores the original link labels.
+
+On mobile, open the navigation bar with its menu button to reach Settings.
+Choose Show left sidebar to reveal the table of contents and its Settings menu.
+Press Escape within either Settings menu to close it.
+
 
 Wide Tables
 ===========

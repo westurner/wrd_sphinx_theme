@@ -70,6 +70,9 @@
         }
 
         if (persist) writeStorage(themeStorageKey, mode);
+        document.querySelectorAll('[data-theme-selector]').forEach(function(select) {
+            select.value = mode;
+        });
     }
 
     function addThemeSelector(settingsPanel) {
@@ -81,6 +84,7 @@
 
         var select = document.createElement('select');
         select.setAttribute('data-theme-selector', '');
+        select.setAttribute('aria-label', 'Theme');
         [
             { value: 'system', label: 'System' },
             { value: 'light', label: 'Light' },
@@ -129,30 +133,56 @@
 
         var navigation = document.querySelector('#navbar-top ul.navbar-nav.navbar-right') ||
             document.querySelector('#navbar-top ul.nav');
-        var settingsPanel = navigation ? navigation.querySelector('.theme-settings-panel') : null;
-        if (navigation && !settingsPanel) {
-            var menuItem = document.createElement('li');
+        function addSettingsMenu(parent, tagName) {
+            if (!parent || parent.querySelector('.theme-settings-menu')) return;
+            var menuItem = document.createElement(tagName);
             menuItem.className = 'theme-settings-menu';
 
             var details = document.createElement('details');
             var summary = document.createElement('summary');
-            summary.textContent = 'Settings';
+            var twistie = document.createElement('span');
+            twistie.className = 'theme-settings-twistie';
+            twistie.setAttribute('aria-hidden', 'true');
+            if (tagName === 'div') {
+                var heading = document.createElement('h3');
+                //var gear = document.createElement('span');
+                //gear.className = 'theme-settings-gear';
+                //gear.setAttribute('aria-hidden', 'true');
+                //gear.textContent = '\u2699\uFE0F';
+                heading.appendChild(twistie);
+                heading.appendChild(document.createTextNode('Settings'));
+                //heading.appendChild(gear);
+                summary.appendChild(heading);
+            } else {
+                summary.appendChild(twistie);
+                summary.appendChild(document.createTextNode(' Settings'));
+            }
             details.appendChild(summary);
 
-            settingsPanel = document.createElement('div');
+            var settingsPanel = document.createElement('div');
             settingsPanel.className = 'theme-settings-panel';
             settingsPanel.setAttribute('role', 'group');
-            settingsPanel.setAttribute('aria-label', 'Sidebar visibility');
+            settingsPanel.setAttribute('aria-label', 'Settings');
             details.appendChild(settingsPanel);
             menuItem.appendChild(details);
-            navigation.appendChild(menuItem);
+            parent.appendChild(menuItem);
 
-            summary.addEventListener('keydown', function(event) {
+            details.addEventListener('keydown', function(event) {
                 if (event.key === 'Escape') {
                     details.open = false;
+                    summary.focus();
                 }
             });
         }
+        addSettingsMenu(navigation, 'li');
+        var leftSidebar = sidebars.find(function(sidebar) {
+            return Array.prototype.indexOf.call(row.children, sidebar) <
+                Array.prototype.indexOf.call(row.children, content);
+        });
+        if (leftSidebar) addSettingsMenu(leftSidebar.querySelector('.sidebar'), 'div');
+        var settingsPanels = Array.prototype.slice.call(
+            document.querySelectorAll('.theme-settings-panel')
+        );
 
         var states = [];
         var contentIndex = Array.prototype.indexOf.call(row.children, content);
@@ -181,7 +211,7 @@
                 width: width,
                 open: true,
                 handle: null,
-                toggleButton: null,
+                toggleButtons: [],
                 drag: null,
                 ignoreNextClick: false
             };
@@ -197,15 +227,17 @@
             sidebar.appendChild(handle);
             state.handle = handle;
 
-            var toggleButton;
-            if (settingsPanel) {
-                toggleButton = document.createElement('button');
+            settingsPanels.forEach(function(settingsPanel) {
+                var toggleButton = document.createElement('button');
                 toggleButton.type = 'button';
                 toggleButton.setAttribute('data-theme-sidebar-toggle', side);
                 toggleButton.setAttribute('aria-controls', sidebar.id);
                 settingsPanel.appendChild(toggleButton);
-                state.toggleButton = toggleButton;
-            }
+                state.toggleButtons.push(toggleButton);
+                toggleButton.addEventListener('click', function() {
+                    setOpen(!state.open, true);
+                });
+            });
 
             function setWidth(nextWidth, persist) {
                 var maxWidth = Math.min(520, Math.max(180, row.clientWidth - 340));
@@ -224,10 +256,10 @@
                 );
                 if (sidebarContent) sidebarContent.setAttribute('aria-hidden', String(!open));
                 handle.setAttribute('aria-expanded', String(open));
-                if (toggleButton) {
+                state.toggleButtons.forEach(function(toggleButton) {
                     toggleButton.textContent = (open ? 'Hide ' : 'Show ') + side + ' sidebar';
                     toggleButton.setAttribute('aria-pressed', String(open));
-                }
+                });
                 if (persist) writeStorage(openKey, String(open));
             }
 
@@ -237,12 +269,6 @@
 
             var savedOpen = readStorage(openKey);
             setOpen(savedOpen === null ? !isMobile() : savedOpen === 'true', false);
-
-            if (toggleButton) {
-                toggleButton.addEventListener('click', function() {
-                    setOpen(!state.open, true);
-                });
-            }
 
             handle.addEventListener('pointerdown', function(event) {
                 if (isMobile()) return;
@@ -306,7 +332,10 @@
             });
         });
 
-        if (settingsPanel) addThemeSelector(settingsPanel);
+        settingsPanels.forEach(function(settingsPanel) {
+            addThemeSelector(settingsPanel);
+            if (window.initLinkSettings) window.initLinkSettings(settingsPanel);
+        });
 
         window.addEventListener('resize', function() {
             states.forEach(function(state) {

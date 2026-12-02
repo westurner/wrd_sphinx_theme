@@ -25,9 +25,9 @@ function stripenwikipedia(i, link) {
         } else {
             link.text = "Wikipedia: " + link.text.substring(22);
         }
-        l = $(link);
+        var l = $(link);
         l.addClass('linkShortened');
-        prevText = l[0].parentElement.childNodes[0];
+        var prevText = l[0].parentElement.childNodes[0];
         if ((prevText.textContent === "Wikipedia: ") ||
             (prevText.textContent === "WikipediaCategory: ")) {
             if (!(prevText.classList)) {
@@ -43,7 +43,14 @@ function stripenwikipedia(i, link) {
  * Shorten links with striphttps and stripenwikipedia
  */
 function shortenLinks() {
-    links = $('a.reference.external');
+    var links = $('a.reference.external');
+    links.each(function(i, link) {
+        if ((link.text.startsWith('https://') ||
+             link.text.startsWith('en.wikipedia.org/wiki/')) &&
+            $(link).data('originalLinkHTML') === undefined) {
+            $(link).data('originalLinkHTML', link.innerHTML);
+        }
+    });
     links.map(striphttps);
     links.map(stripenwikipedia);
 }
@@ -53,9 +60,13 @@ function shortenLinks() {
  */
 function unshortenLinks() {
     $('div.shortenText').removeClass('hidden');
-    $('a.reference.external.linkShortened').map(
-        function (i, e) { e.text = e.href }
-    );
+    $('a.reference.external').each(function(i, link) {
+        var original = $(link).data('originalLinkHTML');
+        if (original !== undefined) {
+            link.innerHTML = original;
+            $(link).removeClass('linkShortened');
+        }
+    });
 }
 
 /* see: newtab.js for cookie-state-conditional init

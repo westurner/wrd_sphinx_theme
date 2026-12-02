@@ -67,51 +67,9 @@ $(document).ready(function() {
       if (match_external_url_elem(this)) {
         var url = $(this).attr('href');
         e.preventDefault();
-        var otherWindow = window.open();
-        otherWindow.opener = null;
-        otherWindow.location = url;
+        window.open(url, '_blank', 'noopener');
       }
     }
-  });
-
-  var sidebar = $("#sidebar-wrapper").find("div.sidebar");
-      var options_widget = $("\
-  <div class='widget sidebar-options'> \
-    <h3>Options</h3> \
-    <ul> \
-      <li> \
-        <input id='chk_newtab' \
-          type='checkbox' \
-          aria-label='Open links in a new tab' \
-          title='Open links in a new tab' \
-        ></input> \
-        <label for='chk_newtab'>Open links in a new tab</label> \
-      </li> \
-      <li> \
-        <input id='chk_showvisited' \
-          type='checkbox' \
-          aria-label='Show visited links' \
-          title='Show visited links' \
-        ></input> \
-        <label for='chk_showvisited'>Show visited links</label> \
-      </li> \
-      <li> \
-        <input id='chk_shortenlinks' \
-          type='checkbox' \
-          aria-label='Shorten links' \
-          title='Shorten links' \
-        ></input> \
-        <label for='chk_shortenlinks'>Shorten links</label> \
-      </li> \
-    </ul> \
-  </div>");
-  sidebar.append(options_widget);
-
-  var chk = $('input#chk_newtab');
-  chk.prop('checked', options['open_in_new_tab']);
-  chk.on('change', function(e) {
-    options['open_in_new_tab'] = this.checked;
-    Cookies.set('options', options);
   });
 
   function create_stylesheet() {
@@ -127,6 +85,7 @@ $(document).ready(function() {
   // show_visited_links
   var localstate = { };
   function set_showvisitedcss() {
+    document.documentElement.setAttribute('data-show-visited-links', String(options['show_visited_links']));
     if (options['show_visited_links'] === true) {
       localstate['show_visited_links/a:visited/color'] = (
         stylesheet.insertRule('a:visited { color: #551A8B !important; }',
@@ -150,26 +109,36 @@ $(document).ready(function() {
   }
   set_showvisitedcss();
 
-  var chk = $('input#chk_showvisited');
-  chk.prop('checked', options['show_visited_links']);
-  chk.on('change', function(e) {
-    options['show_visited_links'] = this.checked;
-    Cookies.set('options', options);
-    set_showvisitedcss();
-  });
+  window.initLinkSettings = function(panel) {
+    if (panel.querySelector('[data-link-setting]')) return;
+    [
+      { key: 'open_in_new_tab', label: 'Open links in a new tab' },
+      { key: 'show_visited_links', label: 'Show visited links' },
+      { key: 'shorten_links', label: 'Shorten links' }
+    ].forEach(function(setting) {
+      var label = document.createElement('label');
+      label.className = 'theme-settings-link';
+      var checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.setAttribute('data-link-setting', setting.key);
+      checkbox.checked = options[setting.key];
+      label.appendChild(checkbox);
+      label.appendChild(document.createTextNode(setting.label));
+      panel.appendChild(label);
 
-
-  var chk = $('input#chk_shortenlinks');
-  chk.prop('checked', options['shorten_links']);
-  chk.on('change', function(e) {
-    options['shorten_links'] = this.checked;
-    Cookies.set('options', options);
-    if (options['shorten_links'] === true) {
-      shortenLinks();
-    } else {
-      unshortenLinks();
-    }
-  });
+      checkbox.addEventListener('change', function() {
+        options[setting.key] = checkbox.checked;
+        Cookies.set('options', options);
+        $('[data-link-setting="' + setting.key + '"]').prop('checked', checkbox.checked);
+        if (setting.key === 'show_visited_links') set_showvisitedcss();
+        if (setting.key === 'shorten_links') {
+          if (checkbox.checked) shortenLinks();
+          else unshortenLinks();
+        }
+      });
+    });
+  };
+  document.querySelectorAll('.theme-settings-panel').forEach(window.initLinkSettings);
   if (options['shorten_links'] === true) {
     shortenLinks();
   }

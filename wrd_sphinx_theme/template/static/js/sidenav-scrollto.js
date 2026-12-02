@@ -123,6 +123,8 @@ function navbar__add_top_button() {
 }
 
 function navbar_init() {
+    // Basicstrap's placeholder target is not a valid jQuery selector.
+    $('[data-toggle="dropdown"][data-target="#"]').removeAttr('data-target');
     // require('jquery.scrollto')
     //var scriptstr = '<script src="https://cdn.jsdelivr.net/jquery.scrollto/2.1.0/jquery.scrollTo.min.js"></script>';
     //$(scriptstr).appendTo("head");

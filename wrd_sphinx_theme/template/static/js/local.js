@@ -563,6 +563,8 @@ function navbar__add_top_button() {
 }
 
 function navbar_init() {
+    // Basicstrap's placeholder target is not a valid jQuery selector.
+    $('[data-toggle="dropdown"][data-target="#"]').removeAttr('data-target');
     // require('jquery.scrollto')
     //var scriptstr = '<script src="https://cdn.jsdelivr.net/jquery.scrollto/2.1.0/jquery.scrollTo.min.js"></script>';
     //$(scriptstr).appendTo("head");
@@ -626,9 +628,9 @@ function stripenwikipedia(i, link) {
         } else {
             link.text = "Wikipedia: " + link.text.substring(22);
         }
-        l = $(link);
+        var l = $(link);
         l.addClass('linkShortened');
-        prevText = l[0].parentElement.childNodes[0];
+        var prevText = l[0].parentElement.childNodes[0];
         if ((prevText.textContent === "Wikipedia: ") ||
             (prevText.textContent === "WikipediaCategory: ")) {
             if (!(prevText.classList)) {
@@ -644,7 +646,14 @@ function stripenwikipedia(i, link) {
  * Shorten links with striphttps and stripenwikipedia
  */
 function shortenLinks() {
-    links = $('a.reference.external');
+    var links = $('a.reference.external');
+    links.each(function(i, link) {
+        if ((link.text.startsWith('https://') ||
+             link.text.startsWith('en.wikipedia.org/wiki/')) &&
+            $(link).data('originalLinkHTML') === undefined) {
+            $(link).data('originalLinkHTML', link.innerHTML);
+        }
+    });
     links.map(striphttps);
     links.map(stripenwikipedia);
 }
@@ -654,9 +663,13 @@ function shortenLinks() {
  */
 function unshortenLinks() {
     $('div.shortenText').removeClass('hidden');
-    $('a.reference.external.linkShortened').map(
-        function (i, e) { e.text = e.href }
-    );
+    $('a.reference.external').each(function(i, link) {
+        var original = $(link).data('originalLinkHTML');
+        if (original !== undefined) {
+            link.innerHTML = original;
+            $(link).removeClass('linkShortened');
+        }
+    });
 }
 
 /* see: newtab.js for cookie-state-conditional init
@@ -735,51 +748,9 @@ $(document).ready(function() {
       if (match_external_url_elem(this)) {
         var url = $(this).attr('href');
         e.preventDefault();
-        var otherWindow = window.open();
-        otherWindow.opener = null;
-        otherWindow.location = url;
+        window.open(url, '_blank', 'noopener');
       }
     }
-  });
-
-  var sidebar = $("#sidebar-wrapper").find("div.sidebar");
-      var options_widget = $("\
-  <div class='widget sidebar-options'> \
-    <h3>Options</h3> \
-    <ul> \
-      <li> \
-        <input id='chk_newtab' \
-          type='checkbox' \
-          aria-label='Open links in a new tab' \
-          title='Open links in a new tab' \
-        ></input> \
-        <label for='chk_newtab'>Open links in a new tab</label> \
-      </li> \
-      <li> \
-        <input id='chk_showvisited' \
-          type='checkbox' \
-          aria-label='Show visited links' \
-          title='Show visited links' \
-        ></input> \
-        <label for='chk_showvisited'>Show visited links</label> \
-      </li> \
-      <li> \
-        <input id='chk_shortenlinks' \
-          type='checkbox' \
-          aria-label='Shorten links' \
-          title='Shorten links' \
-        ></input> \
-        <label for='chk_shortenlinks'>Shorten links</label> \
-      </li> \
-    </ul> \
-  </div>");
-  sidebar.append(options_widget);
-
-  var chk = $('input#chk_newtab');
-  chk.prop('checked', options['open_in_new_tab']);
-  chk.on('change', function(e) {
-    options['open_in_new_tab'] = this.checked;
-    Cookies.set('options', options);
   });
 
   function create_stylesheet() {
@@ -795,6 +766,7 @@ $(document).ready(function() {
   // show_visited_links
   var localstate = { };
   function set_showvisitedcss() {
+    document.documentElement.setAttribute('data-show-visited-links', String(options['show_visited_links']));
     if (options['show_visited_links'] === true) {
       localstate['show_visited_links/a:visited/color'] = (
         stylesheet.insertRule('a:visited { color: #551A8B !important; }',
@@ -818,26 +790,36 @@ $(document).ready(function() {
   }
   set_showvisitedcss();
 
-  var chk = $('input#chk_showvisited');
-  chk.prop('checked', options['show_visited_links']);
-  chk.on('change', function(e) {
-    options['show_visited_links'] = this.checked;
-    Cookies.set('options', options);
-    set_showvisitedcss();
-  });
+  window.initLinkSettings = function(panel) {
+    if (panel.querySelector('[data-link-setting]')) return;
+    [
+      { key: 'open_in_new_tab', label: 'Open links in a new tab' },
+      { key: 'show_visited_links', label: 'Show visited links' },
+      { key: 'shorten_links', label: 'Shorten links' }
+    ].forEach(function(setting) {
+      var label = document.createElement('label');
+      label.className = 'theme-settings-link';
+      var checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.setAttribute('data-link-setting', setting.key);
+      checkbox.checked = options[setting.key];
+      label.appendChild(checkbox);
+      label.appendChild(document.createTextNode(setting.label));
+      panel.appendChild(label);
 
-
-  var chk = $('input#chk_shortenlinks');
-  chk.prop('checked', options['shorten_links']);
-  chk.on('change', function(e) {
-    options['shorten_links'] = this.checked;
-    Cookies.set('options', options);
-    if (options['shorten_links'] === true) {
-      shortenLinks();
-    } else {
-      unshortenLinks();
-    }
-  });
+      checkbox.addEventListener('change', function() {
+        options[setting.key] = checkbox.checked;
+        Cookies.set('options', options);
+        $('[data-link-setting="' + setting.key + '"]').prop('checked', checkbox.checked);
+        if (setting.key === 'show_visited_links') set_showvisitedcss();
+        if (setting.key === 'shorten_links') {
+          if (checkbox.checked) shortenLinks();
+          else unshortenLinks();
+        }
+      });
+    });
+  };
+  document.querySelectorAll('.theme-settings-panel').forEach(window.initLinkSettings);
   if (options['shorten_links'] === true) {
     shortenLinks();
   }
@@ -916,6 +898,9 @@ $(document).ready(function() {
         }
 
         if (persist) writeStorage(themeStorageKey, mode);
+        document.querySelectorAll('[data-theme-selector]').forEach(function(select) {
+            select.value = mode;
+        });
     }
 
     function addThemeSelector(settingsPanel) {
@@ -927,6 +912,7 @@ $(document).ready(function() {
 
         var select = document.createElement('select');
         select.setAttribute('data-theme-selector', '');
+        select.setAttribute('aria-label', 'Theme');
         [
             { value: 'system', label: 'System' },
             { value: 'light', label: 'Light' },
@@ -975,30 +961,56 @@ $(document).ready(function() {
 
         var navigation = document.querySelector('#navbar-top ul.navbar-nav.navbar-right') ||
             document.querySelector('#navbar-top ul.nav');
-        var settingsPanel = navigation ? navigation.querySelector('.theme-settings-panel') : null;
-        if (navigation && !settingsPanel) {
-            var menuItem = document.createElement('li');
+        function addSettingsMenu(parent, tagName) {
+            if (!parent || parent.querySelector('.theme-settings-menu')) return;
+            var menuItem = document.createElement(tagName);
             menuItem.className = 'theme-settings-menu';
 
             var details = document.createElement('details');
             var summary = document.createElement('summary');
-            summary.textContent = 'Settings';
+            var twistie = document.createElement('span');
+            twistie.className = 'theme-settings-twistie';
+            twistie.setAttribute('aria-hidden', 'true');
+            if (tagName === 'div') {
+                var heading = document.createElement('h3');
+                //var gear = document.createElement('span');
+                //gear.className = 'theme-settings-gear';
+                //gear.setAttribute('aria-hidden', 'true');
+                //gear.textContent = '\u2699\uFE0F';
+                heading.appendChild(twistie);
+                heading.appendChild(document.createTextNode('Settings'));
+                //heading.appendChild(gear);
+                summary.appendChild(heading);
+            } else {
+                summary.appendChild(twistie);
+                summary.appendChild(document.createTextNode(' Settings'));
+            }
             details.appendChild(summary);
 
-            settingsPanel = document.createElement('div');
+            var settingsPanel = document.createElement('div');
             settingsPanel.className = 'theme-settings-panel';
             settingsPanel.setAttribute('role', 'group');
-            settingsPanel.setAttribute('aria-label', 'Sidebar visibility');
+            settingsPanel.setAttribute('aria-label', 'Settings');
             details.appendChild(settingsPanel);
             menuItem.appendChild(details);
-            navigation.appendChild(menuItem);
+            parent.appendChild(menuItem);
 
-            summary.addEventListener('keydown', function(event) {
+            details.addEventListener('keydown', function(event) {
                 if (event.key === 'Escape') {
                     details.open = false;
+                    summary.focus();
                 }
             });
         }
+        addSettingsMenu(navigation, 'li');
+        var leftSidebar = sidebars.find(function(sidebar) {
+            return Array.prototype.indexOf.call(row.children, sidebar) <
+                Array.prototype.indexOf.call(row.children, content);
+        });
+        if (leftSidebar) addSettingsMenu(leftSidebar.querySelector('.sidebar'), 'div');
+        var settingsPanels = Array.prototype.slice.call(
+            document.querySelectorAll('.theme-settings-panel')
+        );
 
         var states = [];
         var contentIndex = Array.prototype.indexOf.call(row.children, content);
@@ -1027,7 +1039,7 @@ $(document).ready(function() {
                 width: width,
                 open: true,
                 handle: null,
-                toggleButton: null,
+                toggleButtons: [],
                 drag: null,
                 ignoreNextClick: false
             };
@@ -1043,15 +1055,17 @@ $(document).ready(function() {
             sidebar.appendChild(handle);
             state.handle = handle;
 
-            var toggleButton;
-            if (settingsPanel) {
-                toggleButton = document.createElement('button');
+            settingsPanels.forEach(function(settingsPanel) {
+                var toggleButton = document.createElement('button');
                 toggleButton.type = 'button';
                 toggleButton.setAttribute('data-theme-sidebar-toggle', side);
                 toggleButton.setAttribute('aria-controls', sidebar.id);
                 settingsPanel.appendChild(toggleButton);
-                state.toggleButton = toggleButton;
-            }
+                state.toggleButtons.push(toggleButton);
+                toggleButton.addEventListener('click', function() {
+                    setOpen(!state.open, true);
+                });
+            });
 
             function setWidth(nextWidth, persist) {
                 var maxWidth = Math.min(520, Math.max(180, row.clientWidth - 340));
@@ -1070,10 +1084,10 @@ $(document).ready(function() {
                 );
                 if (sidebarContent) sidebarContent.setAttribute('aria-hidden', String(!open));
                 handle.setAttribute('aria-expanded', String(open));
-                if (toggleButton) {
+                state.toggleButtons.forEach(function(toggleButton) {
                     toggleButton.textContent = (open ? 'Hide ' : 'Show ') + side + ' sidebar';
                     toggleButton.setAttribute('aria-pressed', String(open));
-                }
+                });
                 if (persist) writeStorage(openKey, String(open));
             }
 
@@ -1083,12 +1097,6 @@ $(document).ready(function() {
 
             var savedOpen = readStorage(openKey);
             setOpen(savedOpen === null ? !isMobile() : savedOpen === 'true', false);
-
-            if (toggleButton) {
-                toggleButton.addEventListener('click', function() {
-                    setOpen(!state.open, true);
-                });
-            }
 
             handle.addEventListener('pointerdown', function(event) {
                 if (isMobile()) return;
@@ -1152,7 +1160,10 @@ $(document).ready(function() {
             });
         });
 
-        if (settingsPanel) addThemeSelector(settingsPanel);
+        settingsPanels.forEach(function(settingsPanel) {
+            addThemeSelector(settingsPanel);
+            if (window.initLinkSettings) window.initLinkSettings(settingsPanel);
+        });
 
         window.addEventListener('resize', function() {
             states.forEach(function(state) {

@@ -178,7 +178,62 @@
     outline-offset: -2px;
 }
 
+.sidebar .theme-settings-menu > details > summary {
+    padding: 10px 8px;
+}
+
+.sidebar .theme-settings-menu > details > summary > h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    margin: 0;
+}
+
+.theme-settings-twistie::before {
+    display: inline-block;
+    width: 0.75em;
+    content: ">";
+}
+
+details[open] > summary .theme-settings-twistie::before {
+    content: "v";
+}
+
+.sidebar .theme-settings-panel {
+    position: static;
+    min-width: 0;
+    width: 100%;
+    box-shadow: none;
+}
+
+.theme-settings-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    margin: 0;
+    font-weight: normal;
+    cursor: pointer;
+}
+
+.theme-settings-link input {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
 @media (max-width: 767px) {
+    #navbar-top .navbar-form {
+        margin-left: 0;
+        margin-right: 0;
+    }
+
+    #navbar-top .theme-settings-panel {
+        position: static;
+        min-width: 0;
+        width: 100%;
+    }
+
     .theme-sidebar-layout {
         display: block;
     }
