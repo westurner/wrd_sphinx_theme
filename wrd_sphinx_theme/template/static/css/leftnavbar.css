@@ -151,14 +151,20 @@
 }
 
 .theme-settings-panel {
+    --theme-settings-background: #fff;
+    --theme-settings-color: #333;
+    --theme-settings-border: #ccc;
+    --theme-settings-option-border: #aaa;
+    --theme-settings-hover: #f0f3f5;
     position: absolute;
     z-index: 1200;
     top: 100%;
     right: 0;
     min-width: 230px;
     padding: 8px;
-    border: 1px solid #ccc;
-    background: #fff;
+    border: 1px solid var(--theme-settings-border);
+    background: var(--theme-settings-background);
+    color: var(--theme-settings-color);
     box-shadow: 0 3px 8px rgba(0, 0, 0, 0.16);
 }
 
@@ -168,14 +174,52 @@
     padding: 8px 10px;
     border: 0;
     background: transparent;
-    color: #333;
+    color: inherit;
     text-align: left;
 }
 
 .theme-settings-panel button:hover,
 .theme-settings-panel button:focus-visible {
-    background: #f0f3f5;
+    background: var(--theme-settings-hover);
     outline-offset: -2px;
+}
+
+.theme-settings-display-group {
+    padding: 8px 10px;
+}
+
+.theme-settings-display-label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: bold;
+}
+
+.theme-settings-display-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.theme-settings-display-options button {
+    flex: 1 1 auto;
+    width: auto;
+    padding: 6px 8px;
+    border: 1px solid var(--theme-settings-option-border);
+    border-radius: 3px;
+    text-align: center;
+}
+
+.theme-settings-display-options button[aria-pressed="true"] {
+    border-color: #75a59f;
+    background-color: rgba(117, 165, 159, 0.25);
+    font-weight: bold;
+}
+
+@media (min-width: 768px) {
+    #navbar-top .theme-settings-panel {
+        max-height: calc(100dvh - 60px);
+        overflow-y: auto;
+    }
 }
 
 .sidebar .theme-settings-menu > details > summary {

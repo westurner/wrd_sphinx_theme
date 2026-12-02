@@ -831,10 +831,22 @@ $(document).ready(function() {
 
     var storagePrefix = 'wrd-sphinx-theme-sidebar-';
     var themeStorageKey = 'wrd-sphinx-theme-color-mode';
+    var widenTablesStorageKey = 'wrd-sphinx-theme-widen-all-tables';
     var darkThemeMediaQuery = '(prefers-color-scheme: dark)';
     var darkThemeMediaRules = [];
     var themePreference = 'system';
     var collapsedWidth = 32;
+    var displaySettings = [
+        { key: 'width', label: 'Width', defaultValue: 'wide',
+            options: ['Full', 'Wide', 'Middle', 'Narrow'] },
+        { key: 'alignment', label: 'Content alignment', defaultValue: 'left',
+            options: ['Left', 'Center', 'Right'] },
+        { key: 'line-height', label: 'Line-height', defaultValue: 'middle',
+            options: ['Wide', 'Middle', 'Compact'] },
+        { key: 'font-size', label: 'Font size', defaultValue: 'medium',
+            options: ['Small', 'Medium', 'Large', 'X-large'] }
+    ];
+    var displayPreferences = {};
 
     function readStorage(key) {
         try {
@@ -932,6 +944,80 @@ $(document).ready(function() {
         label.appendChild(select);
         settingsPanel.appendChild(label);
     }
+
+    function setDisplayPreference(setting, value, persist) {
+        displayPreferences[setting.key] = value;
+        document.documentElement.setAttribute('data-theme-reader-' + setting.key, value);
+        document.querySelectorAll('[data-theme-reader-setting="' + setting.key + '"]').forEach(function(button) {
+            button.setAttribute('aria-pressed', String(button.getAttribute('data-value') === value));
+        });
+        if (persist) writeStorage('wrd-sphinx-theme-reader-' + setting.key, value);
+    }
+
+    function addDisplaySettings(settingsPanel) {
+        if (settingsPanel.querySelector('[data-theme-reader-setting]')) return;
+        displaySettings.forEach(function(setting) {
+            var group = document.createElement('div');
+            group.className = 'theme-settings-display-group';
+            group.setAttribute('role', 'group');
+            group.setAttribute('aria-label', setting.label);
+            var label = document.createElement('span');
+            label.className = 'theme-settings-display-label';
+            label.textContent = setting.label;
+            group.appendChild(label);
+            var options = document.createElement('div');
+            options.className = 'theme-settings-display-options';
+            setting.options.forEach(function(option) {
+                var value = option.toLowerCase();
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = option;
+                button.setAttribute('data-theme-reader-setting', setting.key);
+                button.setAttribute('data-value', value);
+                button.setAttribute('aria-pressed', String(displayPreferences[setting.key] === value));
+                button.addEventListener('click', function() {
+                    setDisplayPreference(setting, value, true);
+                });
+                options.appendChild(button);
+            });
+            group.appendChild(options);
+            settingsPanel.appendChild(group);
+        });
+    }
+
+    function setWidenAllTables(enabled, persist) {
+        document.documentElement.setAttribute('data-theme-widen-all-tables', String(enabled));
+        document.querySelectorAll('[data-widen-all-tables]').forEach(function(checkbox) {
+            checkbox.checked = enabled;
+        });
+        if (persist) writeStorage(widenTablesStorageKey, String(enabled));
+    }
+
+    function addTableSettings(settingsPanel) {
+        if (settingsPanel.querySelector('[data-widen-all-tables]')) return;
+        var label = document.createElement('label');
+        label.className = 'theme-settings-link';
+        var checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.setAttribute('data-widen-all-tables', '');
+        checkbox.checked = document.documentElement.getAttribute('data-theme-widen-all-tables') === 'true';
+        checkbox.addEventListener('change', function() {
+            setWidenAllTables(checkbox.checked, true);
+        });
+        label.appendChild(checkbox);
+        label.appendChild(document.createTextNode('Widen all tables'));
+        settingsPanel.appendChild(label);
+    }
+
+    setWidenAllTables(readStorage(widenTablesStorageKey) === 'true', false);
+
+    displaySettings.forEach(function(setting) {
+        var saved = readStorage('wrd-sphinx-theme-reader-' + setting.key);
+        var supported = setting.options.some(function(option) {
+            return option.toLowerCase() === saved;
+        });
+        setDisplayPreference(setting, supported ? saved : setting.defaultValue, false);
+    });
 
     collectDarkThemeMediaRules();
     setThemePreference(readStorage(themeStorageKey), false);
@@ -1162,6 +1248,8 @@ $(document).ready(function() {
 
         settingsPanels.forEach(function(settingsPanel) {
             addThemeSelector(settingsPanel);
+            addDisplaySettings(settingsPanel);
+            addTableSettings(settingsPanel);
             if (window.initLinkSettings) window.initLinkSettings(settingsPanel);
         });
 

@@ -128,6 +128,8 @@ test.describe('wrd-sphinx-theme e2e tests', () => {
 
     await page.locator('#navbar-top .theme-settings-menu summary').click();
     await expect(page.getByRole('button', { name: 'Hide right sidebar' })).toBeVisible();
+    await page.locator('#navbar-top .theme-settings-menu summary').click();
+    await expect(page.locator('#navbar-top .theme-settings-panel')).toBeHidden();
     const rightHandle = page.getByRole('button', { name: 'Toggle right sidebar' });
     await rightHandle.click();
     await expect(rightHandle).toHaveAttribute('aria-expanded', 'false');
@@ -230,6 +232,164 @@ test.describe('wrd-sphinx-theme e2e tests', () => {
     test.use({ hasTouch: true });
 
     for (const width of [1280, 390, 320]) {
+      test(`reader preferences work and persist at ${width}px portrait-compatible width`, async ({ page }) => {
+        const errors: string[] = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.setViewportSize({ width, height: width > 767 ? 900 : 844 });
+        await page.goto('/usage.html');
+
+        const navbar = page.locator('#navbar-top');
+        const navMenu = navbar.locator('.theme-settings-menu');
+        const sideMenu = page.locator('#sidebar-wrapper .theme-settings-menu');
+        if (width <= 767) await navbar.locator('button.navbar-toggle').tap();
+        await navMenu.locator('summary').tap();
+        if (width <= 767) await navMenu.getByRole('button', { name: 'Show left sidebar' }).tap();
+        await sideMenu.locator('summary').tap();
+
+        const article = page.locator('#content-wrapper div.body');
+        const paragraph = article.locator('p').first();
+        const articleWidth = () => article.evaluate(element => element.getBoundingClientRect().width);
+        const paragraphStyle = () => paragraph.evaluate(element => {
+          const style = getComputedStyle(element);
+          return { fontSize: parseFloat(style.fontSize), lineHeight: parseFloat(style.lineHeight) };
+        });
+        const originalWidth = await articleWidth();
+        const originalLeft = await article.evaluate(element => element.getBoundingClientRect().left);
+        const originalStyle = await paragraphStyle();
+        const contentWidth = await page.locator('#content-wrapper').evaluate(element => element.getBoundingClientRect().width);
+        const sidebarFontSize = await sideMenu.evaluate(element => getComputedStyle(element).fontSize);
+        const defaults = await page.evaluate(() => {
+          const html = document.documentElement;
+          const attributes = ['width', 'alignment', 'line-height', 'font-size'].map(key => 'data-theme-reader-' + key);
+          const values = attributes.map(attribute => html.getAttribute(attribute)!);
+          attributes.forEach(attribute => html.removeAttribute(attribute));
+          const article = document.querySelector('#content-wrapper div.body')!;
+          const style = getComputedStyle(article.querySelector('p')!);
+          const baseline = {
+            width: article.getBoundingClientRect().width,
+            left: article.getBoundingClientRect().left,
+            fontSize: parseFloat(style.fontSize),
+            lineHeight: parseFloat(style.lineHeight),
+          };
+          attributes.forEach((attribute, index) => html.setAttribute(attribute, values[index]));
+          return baseline;
+        });
+        expect(originalWidth).toBeCloseTo(defaults.width, 0);
+        expect(originalLeft).toBeCloseTo(defaults.left, 0);
+        expect(originalStyle).toEqual({ fontSize: defaults.fontSize, lineHeight: defaults.lineHeight });
+
+        for (const menu of [navMenu, sideMenu]) {
+          await expect(menu.getByRole('group', { name: 'Width', exact: true }).getByRole('button'))
+            .toHaveText(['Full', 'Wide', 'Middle', 'Narrow']);
+          await expect(menu.getByRole('group', { name: 'Content alignment', exact: true }).getByRole('button'))
+            .toHaveText(['Left', 'Center', 'Right']);
+          await expect(menu.getByRole('group', { name: 'Line-height', exact: true }).getByRole('button'))
+            .toHaveText(['Wide', 'Middle', 'Compact']);
+          await expect(menu.getByRole('group', { name: 'Font size', exact: true }).getByRole('button'))
+            .toHaveText(['Small', 'Medium', 'Large', 'X-large']);
+        }
+        async function expectSelection(setting: string, value: string) {
+          for (const menu of [navMenu, sideMenu]) {
+            const selected = menu.locator(`[data-theme-reader-setting="${setting}"][aria-pressed="true"]`);
+            await expect(selected).toHaveCount(1);
+            await expect(selected).toHaveAttribute('data-value', value);
+          }
+        }
+        await expectSelection('width', 'wide');
+        await expectSelection('alignment', 'left');
+        await expectSelection('line-height', 'middle');
+        await expectSelection('font-size', 'medium');
+
+        await navMenu.getByRole('group', { name: 'Width', exact: true }).getByRole('button', { name: 'Full', exact: true }).tap();
+        const fullWidth = await articleWidth();
+        if (width > 767) expect(fullWidth).toBeGreaterThan(originalWidth);
+        for (const [label, cap] of [['Full', Infinity], ['Wide', 800], ['Middle', 600], ['Narrow', 400]] as const) {
+          await navMenu.getByRole('group', { name: 'Width', exact: true }).getByRole('button', { name: label, exact: true }).tap();
+          await expectSelection('width', label.toLowerCase());
+          await expect(article).toHaveCSS('max-width', label === 'Full' ? 'none' : `${cap}px`);
+          expect(await articleWidth()).toBeCloseTo(Math.min(fullWidth, cap), 0);
+        }
+        expect(await page.locator('#content-wrapper').evaluate(element => element.getBoundingClientRect().width))
+          .toBeCloseTo(contentWidth, 0);
+
+        const textAlign = await paragraph.evaluate(element => getComputedStyle(element).textAlign);
+        for (const [label, fraction] of [['Left', 0], ['Center', 0.5], ['Right', 1]] as const) {
+          await sideMenu.getByRole('group', { name: 'Content alignment', exact: true }).getByRole('button', { name: label, exact: true }).tap();
+          await expectSelection('alignment', label.toLowerCase());
+          const left = await article.evaluate(element => element.getBoundingClientRect().left);
+          expect(left).toBeCloseTo(originalLeft + (fullWidth - await articleWidth()) * fraction, 0);
+          await expect(paragraph).toHaveCSS('text-align', textAlign);
+        }
+
+        for (const [label, ratio] of [['Small', 0.9], ['Medium', 1], ['Large', 1.1], ['X-large', 1.2]] as const) {
+          await sideMenu.getByRole('group', { name: 'Font size', exact: true }).getByRole('button', { name: label, exact: true }).tap();
+          await expectSelection('font-size', label.toLowerCase());
+          expect((await paragraphStyle()).fontSize).toBeCloseTo(originalStyle.fontSize * ratio, 1);
+        }
+        await expect(sideMenu).toHaveCSS('font-size', sidebarFontSize);
+
+        for (const [label, ratio] of [
+          ['Wide', 1.75], ['Middle', originalStyle.lineHeight / originalStyle.fontSize], ['Compact', 1.15],
+        ] as const) {
+          await navMenu.getByRole('group', { name: 'Line-height', exact: true }).getByRole('button', { name: label, exact: true }).tap();
+          await expectSelection('line-height', label.toLowerCase());
+          const style = await paragraphStyle();
+          expect(style.lineHeight / style.fontSize).toBeCloseTo(ratio, 2);
+        }
+
+        for (const menu of [navMenu, sideMenu]) {
+          const bounds = await menu.locator('.theme-settings-panel').boundingBox();
+          if (!bounds) throw new Error('Settings panel is not visible');
+          expect(bounds.x).toBeGreaterThanOrEqual(0);
+          expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 1);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+        await page.reload();
+        if (width <= 767) await navbar.locator('button.navbar-toggle').tap();
+        await navMenu.locator('summary').tap();
+        await expect(navMenu.locator('.theme-settings-panel')).toBeVisible();
+        await sideMenu.locator('summary').tap();
+        await expect(navMenu.locator('.theme-settings-panel')).toBeVisible();
+        await expectSelection('width', 'narrow');
+        await expectSelection('alignment', 'right');
+        await expectSelection('font-size', 'x-large');
+        await expectSelection('line-height', 'compact');
+        expect(await articleWidth()).toBeCloseTo(Math.min(fullWidth, 400), 0);
+        expect(await article.evaluate(element => element.getBoundingClientRect().left))
+          .toBeCloseTo(originalLeft + fullWidth - Math.min(fullWidth, 400), 0);
+        expect((await paragraphStyle()).fontSize).toBeCloseTo(originalStyle.fontSize * 1.2, 1);
+
+        for (const [group, label] of [
+          ['Width', 'Wide'], ['Content alignment', 'Left'], ['Font size', 'Medium'], ['Line-height', 'Middle'],
+        ]) {
+          const button = sideMenu.getByRole('group', { name: group, exact: true }).getByRole('button', { name: label, exact: true });
+          await button.focus();
+          await page.keyboard.press('Space');
+          await expect(button).toHaveAttribute('aria-pressed', 'true');
+        }
+        expect(await articleWidth()).toBeCloseTo(originalWidth, 0);
+        expect(await paragraphStyle()).toEqual(originalStyle);
+        for (const mode of ['light', 'dark', 'darker']) {
+          await navMenu.getByLabel('Theme', { exact: true }).selectOption(mode);
+          const contrast = await navMenu.getByRole('group', { name: 'Width', exact: true }).evaluate(group => {
+            function luminance(color: string) {
+              const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map(channel => {
+                const value = Number(channel) / 255;
+                return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+              });
+              return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            }
+            let background = getComputedStyle(group).backgroundColor;
+            if (background === 'rgba(0, 0, 0, 0)') background = getComputedStyle(group.parentElement!).backgroundColor;
+            const foreground = getComputedStyle(group.querySelector('button')!).color;
+            const levels = [luminance(background), luminance(foreground)];
+            return (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05);
+          });
+          expect(contrast).toBeGreaterThanOrEqual(4.5);
+        }
+        expect(errors).toEqual([]);
+      });
+
       test(`link preferences work and persist at ${width}px portrait-compatible width`, async ({ page, context }) => {
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));
@@ -396,7 +556,9 @@ test.describe('wrd-sphinx-theme e2e tests', () => {
         await page.reload();
         if (width <= 767) await navbar.locator('button.navbar-toggle').tap();
         await navMenu.locator('summary').tap();
+        await expect(navMenu.locator('.theme-settings-panel')).toBeVisible();
         await sideMenu.locator('summary').tap();
+        await expect(navMenu.locator('.theme-settings-panel')).toBeVisible();
         for (const menu of [navMenu, sideMenu]) {
           for (const name of ['Open links in a new tab', 'Show visited links', 'Shorten links']) {
             await expect(menu.getByRole('checkbox', { name, exact: true })).not.toBeChecked();
@@ -412,6 +574,169 @@ test.describe('wrd-sphinx-theme e2e tests', () => {
         await page.locator('#settings-external').click();
         await expect(page).toHaveURL(/\/installation.html$/);
         expect(context.pages()).toHaveLength(1);
+        expect(errors).toEqual([]);
+      });
+    }
+  });
+
+  test('Settings panels and buttons remain readable in Light, Dark and Darker modes', async ({ page }) => {
+    await page.goto('/usage.html');
+    const navMenu = page.locator('#navbar-top .theme-settings-menu');
+    const sideMenu = page.locator('#sidebar-wrapper .theme-settings-menu');
+    await navMenu.locator('summary').click();
+    await sideMenu.locator('summary').click();
+    const backgrounds = new Set<string>();
+
+    for (const mode of ['light', 'dark', 'darker']) {
+      await navMenu.getByLabel('Theme', { exact: true }).selectOption(mode);
+      for (const menu of [navMenu, sideMenu]) {
+        const panel = menu.locator('.theme-settings-panel');
+        async function expectReadable() {
+          const metrics = await panel.evaluate(panel => {
+            function rgba(color: string) {
+              const values = color.match(/[\d.]+/g)!.map(Number);
+              return { rgb: values.slice(0, 3), alpha: values[3] ?? 1 };
+            }
+            function luminance(rgb: number[]) {
+              const [r, g, b] = rgb.map(channel => {
+                const value = channel / 255;
+                return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+              });
+              return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            }
+            const style = getComputedStyle(panel);
+            const backdrop = rgba(style.backgroundColor);
+            const contrasts = [panel, ...panel.querySelectorAll('button')].map(element => {
+              const style = getComputedStyle(element);
+              const background = rgba(style.backgroundColor);
+              const blended = background.rgb.map((channel, index) =>
+                channel * background.alpha + backdrop.rgb[index] * (1 - background.alpha));
+              const levels = [luminance(rgba(style.color).rgb), luminance(blended)];
+              return (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05);
+            });
+            return { background: style.backgroundColor, opaque: backdrop.alpha === 1, contrast: Math.min(...contrasts) };
+          });
+          expect(metrics.opaque).toBe(true);
+          expect(metrics.contrast).toBeGreaterThanOrEqual(4.5);
+          return metrics.background;
+        }
+        backgrounds.add(await expectReadable());
+        const button = menu.getByRole('group', { name: 'Width', exact: true }).getByRole('button', { name: 'Full', exact: true });
+        const normalBackground = await button.evaluate(element => getComputedStyle(element).backgroundColor);
+        await button.hover();
+        expect(await button.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(normalBackground);
+        await expectReadable();
+        await page.mouse.move(0, 0);
+        await button.focus();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        await expect(button).toBeFocused();
+        await expectReadable();
+      }
+    }
+    expect(backgrounds.size).toBe(3);
+    await expect(navMenu.locator('.theme-settings-panel')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+    await page.reload();
+    await navMenu.locator('summary').click();
+    await expect(navMenu.locator('.theme-settings-panel')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  });
+
+  test.describe('full-column table widening', () => {
+    test.use({ hasTouch: true });
+
+    for (const width of [1280, 390, 320]) {
+      test(`individual and all-table widening work with centered narrow content at ${width}px`, async ({ page }) => {
+        const errors: string[] = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.setViewportSize({ width, height: width > 767 ? 900 : 844 });
+        await page.goto('/usage.html');
+        await expect.poll(() => page.locator('.table-wide-toggle').count()).toBeGreaterThan(1);
+        const wrappers = page.locator('.table-responsive');
+        const count = await wrappers.count();
+        const wrapper = wrappers.filter({ hasText: 'Example using a grid table (ReStructuredText)' });
+        const controls = wrapper.locator('xpath=preceding-sibling::*[1]');
+        const navMenu = page.locator('#navbar-top .theme-settings-menu');
+        const sideMenu = page.locator('#sidebar-wrapper .theme-settings-menu');
+        if (width <= 767) await page.locator('#navbar-top button.navbar-toggle').tap();
+        await navMenu.locator('summary').tap();
+        if (width <= 767) await navMenu.getByRole('button', { name: 'Show left sidebar' }).tap();
+        await sideMenu.locator('summary').tap();
+        for (const menu of [navMenu, sideMenu]) {
+          await expect(menu.getByRole('checkbox', { name: 'Widen all tables', exact: true })).not.toBeChecked();
+        }
+        await navMenu.getByRole('group', { name: 'Width', exact: true }).getByRole('button', { name: 'Narrow', exact: true }).tap();
+        await navMenu.getByRole('group', { name: 'Content alignment', exact: true }).getByRole('button', { name: 'Center', exact: true }).tap();
+        const article = page.locator('#content-wrapper div.body');
+        const narrowWidth = await article.evaluate(element => element.getBoundingClientRect().width);
+        const normalWidths = await wrappers.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width));
+        await controls.getByRole('button', { name: 'Widen table', exact: true }).tap();
+        await expect(controls.locator('.table-wide-toggle')).toHaveAttribute('aria-expanded', 'true');
+
+        async function expectFullColumn() {
+          await expect.poll(() => wrapper.evaluate(element => {
+            const column = document.querySelector('#content-wrapper')!;
+            const bounds = column.getBoundingClientRect();
+            const style = getComputedStyle(column);
+            const innerLeft = bounds.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+            const innerRight = bounds.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+            const table = element.getBoundingClientRect();
+            return Math.max(Math.abs(table.left - innerLeft), Math.abs(table.right - innerRight));
+          })).toBeLessThan(1);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth))
+            .toBeLessThanOrEqual((await page.viewportSize())!.width + 1);
+        }
+        await expectFullColumn();
+        if (width > 767) {
+          expect(await wrapper.evaluate(element => element.getBoundingClientRect().width)).toBeGreaterThan(narrowWidth + 100);
+        }
+        for (const alignment of ['Right', 'Left', 'Center']) {
+          await navMenu.getByRole('group', { name: 'Content alignment', exact: true }).getByRole('button', { name: alignment, exact: true }).tap();
+          await expectFullColumn();
+        }
+        await navMenu.getByRole('button', { name: 'Hide left sidebar' }).tap();
+        await expectFullColumn();
+        await navMenu.getByRole('button', { name: 'Show left sidebar' }).tap();
+        await expectFullColumn();
+        await page.setViewportSize({ width: width > 767 ? 1100 : width - 10, height: 844 });
+        await expectFullColumn();
+        await page.setViewportSize({ width, height: width > 767 ? 900 : 844 });
+        await expectFullColumn();
+
+        await navMenu.getByRole('checkbox', { name: 'Widen all tables', exact: true }).check();
+        await expect(sideMenu.getByRole('checkbox', { name: 'Widen all tables', exact: true })).toBeChecked();
+        await expect(page.locator('.table-responsive--wide')).toHaveCount(count);
+        await expect(page.locator('.table-wide-toggle[aria-expanded="true"]')).toHaveCount(count);
+        const widenedWidths = await wrappers.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width));
+        widenedWidths.forEach((expanded, index) => expect(expanded).toBeGreaterThanOrEqual(normalWidths[index] - 1));
+        await expectFullColumn();
+        await controls.getByRole('button', { name: 'Transpose table', exact: true }).tap();
+        await expect(wrapper.locator('.table-view-output table')).toBeVisible();
+        await expectFullColumn();
+        await controls.getByRole('button', { name: 'Show table as an outline', exact: true }).tap();
+        await expect(wrapper.locator('.table-outline')).toBeVisible();
+        await expectFullColumn();
+        await controls.getByRole('button', { name: 'Show table as an outline', exact: true }).tap();
+        await controls.getByRole('button', { name: 'Transpose table', exact: true }).tap();
+        await controls.getByRole('button', { name: 'Restore table width', exact: true }).tap();
+        await expect(wrapper).not.toHaveClass(/table-responsive--wide/);
+        await expect(page.locator('.table-responsive--wide')).toHaveCount(count - 1);
+        await expect(navMenu.getByRole('checkbox', { name: 'Widen all tables', exact: true })).toBeChecked();
+        expect(await wrapper.evaluate(element => element.getBoundingClientRect().width)).toBeLessThanOrEqual(narrowWidth + 1);
+
+        await page.reload();
+        if (width <= 767) await page.locator('#navbar-top button.navbar-toggle').tap();
+        await navMenu.locator('summary').tap();
+        await sideMenu.locator('summary').tap();
+        for (const menu of [navMenu, sideMenu]) {
+          await expect(menu.getByRole('checkbox', { name: 'Widen all tables', exact: true })).toBeChecked();
+        }
+        await expect(page.locator('.table-responsive--wide')).toHaveCount(count);
+        await expectFullColumn();
+        await sideMenu.getByRole('checkbox', { name: 'Widen all tables', exact: true }).focus();
+        await page.keyboard.press('Space');
+        await expect(navMenu.getByRole('checkbox', { name: 'Widen all tables', exact: true })).not.toBeChecked();
+        await expect(page.locator('.table-responsive--wide')).toHaveCount(0);
+        await expect(page.locator('.table-wide-toggle[aria-expanded="false"]')).toHaveCount(count);
         expect(errors).toEqual([]);
       });
     }

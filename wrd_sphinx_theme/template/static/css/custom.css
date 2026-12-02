@@ -129,6 +129,52 @@ div.body {
     min-width: inherit; /* override sphinx basic.css */
 }
 
+html[data-theme-reader-width] #content-wrapper div.body {
+    width: 100%;
+    min-width: 0;
+}
+
+html[data-theme-reader-width="full"] #content-wrapper div.body { max-width: none; }
+html[data-theme-reader-width="middle"] #content-wrapper div.body { max-width: 600px; }
+html[data-theme-reader-width="narrow"] #content-wrapper div.body { max-width: 400px; }
+
+html[data-theme-reader-alignment="left"] #content-wrapper div.body {
+    margin-left: 0;
+    margin-right: auto;
+}
+
+html[data-theme-reader-alignment="center"] #content-wrapper div.body {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+html[data-theme-reader-alignment="right"] #content-wrapper div.body {
+    margin-left: auto;
+    margin-right: 0;
+}
+
+html[data-theme-reader-font-size="small"] #content-wrapper div.body { font-size: 90%; }
+html[data-theme-reader-font-size="medium"] #content-wrapper div.body { font-size: 100%; }
+html[data-theme-reader-font-size="large"] #content-wrapper div.body { font-size: 110%; }
+html[data-theme-reader-font-size="x-large"] #content-wrapper div.body { font-size: 120%; }
+
+html[data-theme-reader-line-height="wide"] #content-wrapper div.body {
+    --theme-reader-line-height: 1.75;
+}
+
+html[data-theme-reader-line-height="compact"] #content-wrapper div.body {
+    --theme-reader-line-height: 1.15;
+}
+
+html[data-theme-reader-line-height="wide"] #content-wrapper div.body,
+html[data-theme-reader-line-height="wide"] #content-wrapper div.body p,
+html[data-theme-reader-line-height="wide"] #content-wrapper div.body li,
+html[data-theme-reader-line-height="compact"] #content-wrapper div.body,
+html[data-theme-reader-line-height="compact"] #content-wrapper div.body p,
+html[data-theme-reader-line-height="compact"] #content-wrapper div.body li {
+    line-height: var(--theme-reader-line-height);
+}
+
 div.body h1 {
     border-bottom: 3px solid rgb(208, 208, 208);
     padding-bottom: 9px;
@@ -476,6 +522,7 @@ table.responsive {
 }
 
 
+
 /* custom.css dark mode theme */
 
 @media (prefers-color-scheme: dark) {
@@ -728,18 +775,18 @@ table.responsive {
     }
 
     html .theme-settings-panel {
-        /*background: #20262d;*/
-        /*border-color: #46515b;*/
+        --theme-settings-background: #20262d;
+        --theme-settings-color: #d5dce3;
+        --theme-settings-border: #46515b;
+        --theme-settings-option-border: rgb(104, 104, 104);
+        --theme-settings-hover: #303941;
         box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
     }
 
-    html .theme-settings-panel button {
-        color: #d5dce3;
-    }
-
-    html .theme-settings-panel button:hover,
-    html .theme-settings-panel button:focus-visible {
-        background: #303941;
+    html .theme-oled .theme-settings-panel {
+        --theme-settings-background: #000;
+        --theme-settings-border: #39434d;
+        --theme-settings-hover: #1b2026;
     }
 
     html .theme-sidebar-resize-handle:hover::after,

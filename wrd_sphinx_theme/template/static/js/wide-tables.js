@@ -1,6 +1,37 @@
 (function () {
   "use strict";
 
+  var tableControls = [];
+
+  function updateWidths() {
+    tableControls.forEach(function (controls) {
+      controls.updateWidth();
+    });
+  }
+
+  var layoutObserver = new ResizeObserver(function () {
+    requestAnimationFrame(updateWidths);
+  });
+  new MutationObserver(function (changes) {
+    if (changes.some(function (change) {
+      return change.attributeName === "data-theme-widen-all-tables";
+    })) {
+      var enabled = document.documentElement.getAttribute("data-theme-widen-all-tables") === "true";
+      tableControls.forEach(function (controls) {
+        controls.setWide(enabled);
+      });
+    } else {
+      updateWidths();
+    }
+  }).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: [
+      "data-theme-widen-all-tables", "data-theme-reader-width",
+      "data-theme-reader-alignment", "data-theme-reader-font-size", "data-theme-reader-line-height"
+    ]
+  });
+  window.addEventListener("resize", updateWidths);
+
   /** Read a supported table into headers and rows, or return a validation error. */
   function readGrid(table) {
     var allRows = Array.from(table.rows);
@@ -211,13 +242,38 @@
     wrapper.appendChild(presentation);
 
     var state = {wide: false, outline: false, transposed: false};
+    var wideOffset = 0;
+    var column = wrapper.closest("#content-wrapper") || wrapper.parentElement;
+    layoutObserver.observe(column);
+    var article = wrapper.closest(".body");
+    if (article) layoutObserver.observe(article);
 
-  /** Measure the remaining viewport width and expose it as a CSS variable. */
+    /** Break out of the article cap without covering sidebars or leaving the viewport. */
     function measureAvailableWidth() {
-      var left = Math.max(0, wrapper.getBoundingClientRect().left);
-      var available = Math.max(0, document.documentElement.clientWidth - left);
+      if (!state.wide) return;
+      var bounds = column.getBoundingClientRect();
+      var style = getComputedStyle(column);
+      var left = Math.max(0, bounds.left + column.clientLeft + parseFloat(style.paddingLeft));
+      var right = Math.min(document.documentElement.clientWidth,
+        bounds.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight));
+      var naturalLeft = wrapper.getBoundingClientRect().left - wideOffset;
+      wideOffset = left - naturalLeft;
+      var available = Math.max(0, right - left);
+      wrapper.style.setProperty("--wrd-table-wide-offset", wideOffset + "px");
       wrapper.style.setProperty("--wrd-table-available-width", available + "px");
     }
+
+    function setWide(wide) {
+      state.wide = wide;
+      wrapper.classList.toggle("table-responsive--wide", wide);
+      measureAvailableWidth();
+      wideButton.textContent = wide ? "Restore table width" : "Widen table";
+      wideButton.setAttribute("aria-expanded", String(wide));
+      wrapper.scrollLeft = 0;
+    }
+
+    tableControls.push({setWide: setWide, updateWidth: measureAvailableWidth});
+    setWide(document.documentElement.getAttribute("data-theme-widen-all-tables") === "true");
 
     /** Render the selected table view, returning a control and error on failure. */
     function render() {
@@ -249,16 +305,7 @@
     }
 
     wideButton.addEventListener("click", function () {
-      state.wide = !state.wide;
-      wrapper.classList.toggle("table-responsive--wide", state.wide);
-      if (state.wide) measureAvailableWidth();
-      wideButton.textContent = state.wide ? "Restore table width" : "Widen table";
-      wideButton.setAttribute("aria-expanded", String(state.wide));
-      wrapper.scrollLeft = 0;
-    });
-
-    window.addEventListener("resize", function () {
-      if (state.wide) measureAvailableWidth();
+      setWide(!state.wide);
     });
 
     outlineButton.addEventListener("click", function () {

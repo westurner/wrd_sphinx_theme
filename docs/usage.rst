@@ -13,6 +13,17 @@ link color, ``rgb(117, 165, 159)``, in every color theme.
 Mermaid charts use ``word-break: break-word`` and allow their HTML labels to wrap
 long words and links. Ordinary code blocks retain their existing wrapping.
 
+Both Settings menus offer Width (Full, Wide, Middle, Narrow), Line-height
+(Wide, Middle, Compact), and Font size (Small, Medium, Large, X-large) buttons.
+They affect only the article, synchronize between menus, and persist across
+page loads. Wide width, Middle line-height, and Medium font size preserve the
+default presentation. Full removes the article width cap; Wide retains the
+theme's default cap, while Middle and Narrow cap it at 600px and 400px.
+Article width always stays within the available content column on mobile.
+Content alignment (Left, Center, Right) positions the article within that
+column without changing text alignment. Left preserves the default position;
+Center and Right become visible when the article is narrower than its column.
+
 Example
 =========
 
@@ -73,9 +84,23 @@ On mobile, open the navigation bar with its menu button to reach Settings.
 Choose Show left sidebar to reveal the table of contents and its Settings menu.
 Press Escape within either Settings menu to close it.
 
+Light uses a white Settings panel, Dark uses charcoal, and Darker uses black.
+Panel labels, buttons, selected options, and hover/focus states follow the
+chosen palette.
+
 
 Wide Tables
 ===========
+
+Widen table expands to the available content column, outside the article's
+width cap even when Narrow and Center alignment are selected. It leaves
+sidebars and content-column padding clear and adapts to resizing and alignment
+changes without widening the page.
+
+Widen all tables in either Settings menu applies the same expansion to every
+table and persists across page loads. Individual table buttons can override
+that default for the current page; toggling the global setting again applies
+to all tables. Disabling it restores all table widths.
 
 Every responsive table receives ``Widen table``, ``Outline``, and ``Transpose``
 controls, even if it currently fits its content column. Widen table expands the
@@ -205,7 +230,6 @@ Override the theme variables in a project stylesheet to tune all wide tables::
 
     :root {
       --wrd-table-wide-width: min(84vw, 1500px);
-      --wrd-table-mobile-gutter: 16px;
       --wrd-table-control-bg: #fff;
       --wrd-table-control-color: #263238;
       --wrd-table-control-border: #607d8b;
@@ -224,7 +248,7 @@ Override the theme variables in a project stylesheet to tune all wide tables::
   ``wrd-table-roomy`` set cell padding; ``wrd-table-controls-primary`` and
   ``wrd-table-controls-muted`` choose button palettes; and
   ``wrd-table-controls-large`` increases button size. Preferred widths are
-  capped to the remaining viewport space so they do not widen the page itself.
+  capped to the available content column so they do not widen the page itself.
   Add any ``wrd-table-controls-*`` class to the directive's existing
   ``:class:`` option to style its buttons. CSS variables can override these
   defaults globally or on individual wrappers.
