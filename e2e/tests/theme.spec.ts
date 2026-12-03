@@ -232,6 +232,78 @@ test.describe('wrd-sphinx-theme e2e tests', () => {
     test.use({ hasTouch: true });
 
     for (const width of [1280, 390, 320]) {
+      test(`font family selection synchronizes and persists at ${width}px`, async ({ page }) => {
+        const fontUrl = 'https://cdn.jsdelivr.net/gh/vsalvino/computer-modern@main/fonts/serif.css';
+        let requests = 0;
+        await page.route(fontUrl, async route => {
+          requests++;
+          await route.fulfill({
+            contentType: 'text/css',
+            body: '@font-face { font-family: "Computer Modern Serif"; src: local("serif"); }',
+          });
+        });
+        await page.setViewportSize({ width, height: width > 767 ? 900 : 844 });
+        await page.goto('/usage.html');
+        const navbar = page.locator('#navbar-top');
+        const navMenu = navbar.locator('.theme-settings-menu');
+        const sideMenu = page.locator('#sidebar-wrapper .theme-settings-menu');
+        if (width <= 767) await navbar.locator('button.navbar-toggle').tap();
+        await navMenu.locator('summary').tap();
+        if (width <= 767) await navMenu.getByRole('button', { name: 'Show left sidebar' }).tap();
+        await sideMenu.locator('summary').tap();
+
+        const article = page.locator('#content-wrapper div.body');
+        const paragraph = article.locator('p').first();
+        const code = article.locator('div.highlight pre').first();
+        const sidebar = page.locator('#sidebar-wrapper');
+        const original = await paragraph.evaluate(element => getComputedStyle(element).fontFamily);
+        const originalCode = await code.evaluate(element => getComputedStyle(element).fontFamily);
+        const originalSidebar = await sidebar.evaluate(element => getComputedStyle(element).fontFamily);
+        const originalSize = await paragraph.evaluate(element => getComputedStyle(element).fontSize);
+        const originalLineHeight = await paragraph.evaluate(element => getComputedStyle(element).lineHeight);
+        for (const menu of [navMenu, sideMenu]) {
+          await expect(menu.getByRole('group', { name: 'Font family', exact: true }).getByRole('button'))
+            .toHaveText(['Default', 'Monospace', 'Serif', 'Computer Modern']);
+          await expect(menu.getByRole('button', { name: 'Default', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        }
+        expect(requests).toBe(0);
+
+        for (const [label, expected] of [['Monospace', 'monospace'], ['Serif', 'serif']] as const) {
+          await sideMenu.getByRole('button', { name: label, exact: true }).tap();
+          for (const menu of [navMenu, sideMenu]) {
+            await expect(menu.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true');
+          }
+          await expect(paragraph).toHaveCSS('font-family', expected);
+          await expect(code).toHaveCSS('font-family', originalCode);
+          await expect(sidebar).toHaveCSS('font-family', originalSidebar);
+        }
+        expect(requests).toBe(0);
+        await navMenu.getByRole('button', { name: 'Computer Modern', exact: true }).tap();
+        await expect.poll(() => requests).toBe(1);
+        await expect(paragraph).toHaveCSS('font-family', '"Computer Modern Serif", serif');
+        await expect(sideMenu.getByRole('button', { name: 'Computer Modern', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect.poll(() => page.evaluate(() =>
+          Array.from(document.fonts).some(face => face.family.replace(/["']/g, '') === 'Computer Modern Serif'))).toBe(true);
+        await expect(paragraph).toHaveCSS('font-size', originalSize);
+        await expect(paragraph).toHaveCSS('line-height', originalLineHeight);
+
+        await page.reload();
+        if (width <= 767) await navbar.locator('button.navbar-toggle').tap();
+        await navMenu.locator('summary').tap();
+        await sideMenu.locator('summary').tap();
+        await expect.poll(() => requests).toBe(2);
+        await expect(paragraph).toHaveCSS('font-family', '"Computer Modern Serif", serif');
+        for (const menu of [navMenu, sideMenu]) {
+          await expect(menu.getByRole('button', { name: 'Computer Modern', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        }
+        const reset = sideMenu.getByRole('button', { name: 'Default', exact: true });
+        await reset.focus();
+        await page.keyboard.press('Space');
+        await expect(paragraph).toHaveCSS('font-family', original);
+        await expect(navMenu.getByRole('button', { name: 'Default', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+      });
+
       test(`reader preferences work and persist at ${width}px portrait-compatible width`, async ({ page }) => {
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));
@@ -577,6 +649,28 @@ test.describe('wrd-sphinx-theme e2e tests', () => {
         expect(errors).toEqual([]);
       });
     }
+  });
+
+  test('Computer Modern reports stylesheet failure and retries when selected again', async ({ page }) => {
+    const url = 'https://cdn.jsdelivr.net/gh/vsalvino/computer-modern@main/fonts/serif.css';
+    let attempts = 0;
+    await page.route(url, async route => {
+      attempts++;
+      if (attempts === 1) await route.abort();
+      else await route.fulfill({ contentType: 'text/css', body: '/* recovered */' });
+    });
+    const warning = page.waitForEvent('console', message =>
+      message.type() === 'warning' && message.text().includes('Computer Modern stylesheet could not be loaded'));
+    await page.goto('/usage.html');
+    const menu = page.locator('#navbar-top .theme-settings-menu');
+    await menu.locator('summary').click();
+    await menu.getByRole('button', { name: 'Computer Modern', exact: true }).click();
+    await warning;
+    await expect(page.locator('#content-wrapper div.body p').first()).toHaveCSS('font-family', '"Computer Modern Serif", serif');
+    await menu.getByRole('button', { name: 'Serif', exact: true }).click();
+    await menu.getByRole('button', { name: 'Computer Modern', exact: true }).click();
+    await expect.poll(() => attempts).toBe(2);
+    await expect(page.locator('#wrd-computer-modern-font')).toHaveCount(1);
   });
 
   test('Settings panels and buttons remain readable in Light, Dark and Darker modes', async ({ page }) => {

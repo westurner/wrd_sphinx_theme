@@ -844,7 +844,9 @@ $(document).ready(function() {
         { key: 'line-height', label: 'Line-height', defaultValue: 'middle',
             options: ['Wide', 'Middle', 'Compact'] },
         { key: 'font-size', label: 'Font size', defaultValue: 'medium',
-            options: ['Small', 'Medium', 'Large', 'X-large'] }
+            options: ['Small', 'Medium', 'Large', 'X-large'] },
+        { key: 'font-family', label: 'Font family', defaultValue: 'default',
+            options: ['Default', 'Monospace', 'Serif', 'Computer Modern'] }
     ];
     var displayPreferences = {};
 
@@ -946,12 +948,28 @@ $(document).ready(function() {
     }
 
     function setDisplayPreference(setting, value, persist) {
+        if (setting.key === 'font-family' && value === 'computer modern') {
+            loadComputerModern();
+        }
         displayPreferences[setting.key] = value;
         document.documentElement.setAttribute('data-theme-reader-' + setting.key, value);
         document.querySelectorAll('[data-theme-reader-setting="' + setting.key + '"]').forEach(function(button) {
             button.setAttribute('aria-pressed', String(button.getAttribute('data-value') === value));
         });
         if (persist) writeStorage('wrd-sphinx-theme-reader-' + setting.key, value);
+    }
+
+    function loadComputerModern() {
+        if (document.getElementById('wrd-computer-modern-font')) return;
+        var stylesheet = document.createElement('link');
+        stylesheet.id = 'wrd-computer-modern-font';
+        stylesheet.rel = 'stylesheet';
+        stylesheet.href = 'https://cdn.jsdelivr.net/gh/vsalvino/computer-modern@main/fonts/serif.css';
+        stylesheet.addEventListener('error', function() {
+            console.warn('wrd_sphinx_theme: Computer Modern stylesheet could not be loaded; using serif fallback.');
+            stylesheet.remove();
+        });
+        document.head.appendChild(stylesheet);
     }
 
     function addDisplaySettings(settingsPanel) {

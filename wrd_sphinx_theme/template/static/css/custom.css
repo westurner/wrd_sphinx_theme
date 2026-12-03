@@ -158,6 +158,12 @@ html[data-theme-reader-font-size="medium"] #content-wrapper div.body { font-size
 html[data-theme-reader-font-size="large"] #content-wrapper div.body { font-size: 110%; }
 html[data-theme-reader-font-size="x-large"] #content-wrapper div.body { font-size: 120%; }
 
+html[data-theme-reader-font-family="monospace"] #content-wrapper div.body { font-family: monospace; }
+html[data-theme-reader-font-family="serif"] #content-wrapper div.body { font-family: serif; }
+html[data-theme-reader-font-family="computer modern"] #content-wrapper div.body {
+    font-family: "Computer Modern Serif", serif;
+}
+
 html[data-theme-reader-line-height="wide"] #content-wrapper div.body {
     --theme-reader-line-height: 1.75;
 }

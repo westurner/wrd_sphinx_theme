@@ -23,6 +23,10 @@ Article width always stays within the available content column on mobile.
 Content alignment (Left, Center, Right) positions the article within that
 column without changing text alignment. Left preserves the default position;
 Center and Right become visible when the article is narrower than its column.
+Font family offers Default, Monospace, Serif, and Computer Modern. The default
+preserves the current font. Computer Modern loads a stylesheet and fonts from
+jsDelivr only when selected, and falls back to serif if unavailable. Font size
+and line-height remain independently configurable.
 
 Example
 =========
